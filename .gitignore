@@ -1,0 +1,16 @@
+.Rhistory
+.RData
+.Rproj.user/
+*.pdf
+*.tsv
+*.csv
+!examples/toy_*.tsv
+!examples/toy_*.txt
+!examples/toy_*.hap
+!examples/toyA.hap
+!examples/toyB.hap
+.DS_Store
+GTNA
+GTNA.exe
+*.o
+*.obj
