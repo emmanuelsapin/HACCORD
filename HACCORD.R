@@ -11,16 +11,19 @@
 #
 # Primary usage:
 #   Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt [--outdir DIR]
+#   Rscript HACCORD.R --entries entries.txt --haps-dir haps_by_chr/ --maf MAF.txt
 #   Rscript HACCORD.R --entries entries.txt --haps haps.txt --calc-maf [--outdir DIR]
 #
 # entries.txt (whitespace-separated; header optional):
 #   ID1 ID2 STATUS
-# where ID1/ID2 match the individual column in --haps, and STATUS is HS or AV.
+# where ID1/ID2 match the individual column in the hap panel, and STATUS is HS or AV.
 #
-# Hap file (--haps): all individuals in one file; one SNP per line:
+# Hap panel (all individuals together). One SNP per line:
 #   indiv  snp_id  pos  allele0  allele1  hap0  hap1
 # Example:
 #   toyA rs55907810 53484 A G 1 1
+# Use --haps for one genome-wide file, or --haps-dir for one file per chromosome
+# (same columns; every file is read and stacked).
 # hap0/hap1 are 0/1 allele codes (0 = allele0, 1 = allele1).
 # Genotype class: 0+0 CHom, 0+1/1+0 Het, 1+1 RHom.
 #
@@ -44,7 +47,7 @@
 # Depends: mvtnorm
 # =============================================================================
 
-HACCORD_VERSION <- "2026.12.01.5"
+HACCORD_VERSION <- "2026.12.01.6"
 HACCORD_REP_INDEX <- 1L
 HACCORD_N_REPEATS <- 1L
 HACCORD_N_STARTS <- 50L
@@ -74,6 +77,7 @@ if (length(args) < 1L) {
   fail(
     "usage:\n",
     "  Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt [--n-pop N] [--outdir DIR]\n",
+    "  Rscript HACCORD.R --entries entries.txt --haps-dir DIR --maf MAF.txt [--n-pop N] [--outdir DIR]\n",
     "  Rscript HACCORD.R --entries entries.txt --haps haps.txt --calc-maf [--outdir DIR]"
   )
 }
@@ -81,14 +85,20 @@ if (length(args) < 1L) {
 entries_path <- get_opt("--entries", get_opt("--pairs", if (!startsWith(args[[1L]], "-")) args[[1L]] else NULL))
 if (is.null(entries_path) || !nzchar(entries_path)) fail("need --entries entries.txt")
 haps_path <- get_opt("--haps", NULL)
+haps_dir <- get_opt("--haps-dir", NULL)
 out_dir <- get_opt("--outdir", ".")
 maf_path <- get_opt("--maf", NULL)
 n_pop <- as.integer(get_opt("--n-pop", as.character(HACCORD_DEFAULT_NPOP)))
 calc_maf <- has_flag("--calc-maf")
 
 if (!file.exists(entries_path)) fail("entries file not found: ", entries_path)
-if (is.null(haps_path) || !nzchar(haps_path)) fail("need --haps haps.txt")
-if (!file.exists(haps_path)) fail("haps file not found: ", haps_path)
+have_haps <- !is.null(haps_path) && nzchar(haps_path)
+have_haps_dir <- !is.null(haps_dir) && nzchar(haps_dir)
+if (have_haps == have_haps_dir) {
+  fail("pass exactly one of --haps FILE or --haps-dir DIR")
+}
+if (have_haps && !file.exists(haps_path)) fail("haps file not found: ", haps_path)
+if (have_haps_dir && !dir.exists(haps_dir)) fail("haps-dir not found: ", haps_dir)
 if (!dir.exists(out_dir) && !dir.create(out_dir, recursive = TRUE)) {
   fail("cannot create outdir: ", out_dir)
 }
@@ -99,7 +109,11 @@ if (!is.finite(n_pop) || n_pop < 1L) fail("--n-pop must be a positive integer")
 
 cat("HACCORD ", HACCORD_VERSION, "\n", sep = "")
 cat("entries: ", normalizePath(entries_path, winslash = "/", mustWork = FALSE), "\n", sep = "")
-cat("haps:    ", normalizePath(haps_path, winslash = "/", mustWork = FALSE), "\n", sep = "")
+if (have_haps) {
+  cat("haps:    ", normalizePath(haps_path, winslash = "/", mustWork = FALSE), "\n", sep = "")
+} else {
+  cat("haps-dir:", normalizePath(haps_dir, winslash = "/", mustWork = FALSE), "\n", sep = "")
+}
 cat("outdir:  ", normalizePath(out_dir, winslash = "/", mustWork = FALSE), "\n", sep = "")
 
 # entries: ID1 ID2 STATUS (header optional). STATUS is HS or AV.
@@ -137,8 +151,9 @@ feat_need <- c(
 )
 
 # ---- hap I/O + MAF + features ------------------------------------------------
-# One file for all individuals: indiv snp_id pos allele0 allele1 hap0 hap1
-read_haps_panel <- function(path) {
+# Panel columns: indiv snp_id pos allele0 allele1 hap0 hap1
+# --haps: one genome-wide file; --haps-dir: one file per chromosome (stacked).
+read_one_haps_file <- function(path) {
   path <- normalizePath(path, winslash = "/", mustWork = FALSE)
   if (!file.exists(path)) fail("haps file not found: ", path)
   raw <- utils::read.table(
@@ -155,7 +170,6 @@ read_haps_panel <- function(path) {
       path
     )
   }
-  # drop optional header
   if (toupper(trimws(raw$indiv[1L])) %in% c("INDIV", "ID", "IND", "SAMPLE") ||
       toupper(trimws(raw$snp[1L])) %in% c("SNP", "SNP_ID", "RSID", "MARKER")) {
     raw <- raw[-1L, , drop = FALSE]
@@ -169,19 +183,53 @@ read_haps_panel <- function(path) {
     raw$a0 %in% c(0L, 1L) & raw$a1 %in% c(0L, 1L)
   raw <- raw[ok, , drop = FALSE]
   if (nrow(raw) < 1L) fail("no valid rows in haps file: ", path)
-  if (anyDuplicated(paste(raw$indiv, raw$snp, sep = "\r"))) {
-    fail("duplicate indiv+snp_id in haps file: ", path)
-  }
   raw$cat <- raw$a0 + raw$a1
+  raw
+}
+
+read_haps_panel <- function(haps_path = NULL, haps_dir = NULL) {
+  files <- character(0)
+  if (!is.null(haps_path) && nzchar(haps_path)) {
+    files <- haps_path
+  } else {
+    files <- list.files(
+      haps_dir,
+      pattern = "\\.(hap|txt|tsv|phased)$",
+      full.names = TRUE,
+      ignore.case = TRUE
+    )
+    files <- sort(files)
+    if (length(files) < 1L) {
+      fail("no .hap/.txt/.tsv/.phased files in haps-dir: ", haps_dir)
+    }
+  }
+  parts <- vector("list", length(files))
+  for (i in seq_along(files)) {
+    cat("  reading ", basename(files[[i]]), "\n", sep = "")
+    parts[[i]] <- read_one_haps_file(files[[i]])
+  }
+  raw <- do.call(rbind, parts)
+  rownames(raw) <- NULL
+  dup <- duplicated(paste(raw$indiv, raw$snp, sep = "\r"))
+  if (any(dup)) {
+    fail(
+      "duplicate indiv+snp_id after stacking haps (",
+      sum(dup), " rows); check chromosome files for overlapping SNPs"
+    )
+  }
   cat(
-    "haps panel: individuals=", length(unique(raw$indiv)),
+    "haps panel: files=", length(files),
+    " individuals=", length(unique(raw$indiv)),
     " SNPs=", length(unique(raw$snp)),
     " rows=", nrow(raw), "\n", sep = ""
   )
   raw
 }
 
-haps_panel <- read_haps_panel(haps_path)
+haps_panel <- read_haps_panel(
+  haps_path = if (have_haps) haps_path else NULL,
+  haps_dir = if (have_haps_dir) haps_dir else NULL
+)
 need_ids <- unique(c(df$ID1, df$ID2))
 miss_ids <- need_ids[!need_ids %in% unique(haps_panel$indiv)]
 if (length(miss_ids) > 0L) {

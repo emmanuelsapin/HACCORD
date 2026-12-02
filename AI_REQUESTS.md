@@ -5,7 +5,8 @@ Clone this repo, open it in an AI coding assistant, and ask in your own words to
 Defaults today:
 
 - Entries: `ID1 ID2 STATUS` with `HS` or `AV`
-- One hap file (`--haps`) with all individuals: `indiv snp_id pos allele0 allele1 hap0 hap1`
+- Hap panel with all individuals: `indiv snp_id pos allele0 allele1 hap0 hap1`
+  (`--haps` one file, or `--haps-dir` one file per chromosome stacked)
 - MAF: `snp_id allele_count`, `p = count / (n_pop * 2)`
 - Fit: 1 × 50 starts; PDFs `ellipses.pdf`, `page2.pdf`, `page2_ylog.pdf`
 
@@ -28,8 +29,8 @@ can you adapt the reader? allele 1 should still be what MAF counts
 ```
 
 ```
-i still have one hap file per person — can you accept a folder of ID.hap
-files as well as the single --haps panel?
+i have one hap file per chromosome already — does --haps-dir work with
+names like chr1.hap … chr22.hap?
 ```
 
 ## Entries / labels

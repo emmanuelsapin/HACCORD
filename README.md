@@ -32,7 +32,12 @@ install.packages("mvtnorm")
 ## Usage
 
 ```bash
+# one genome-wide hap file (all individuals)
 Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt
+
+# one hap file per chromosome (same columns; stacked)
+Rscript HACCORD.R --entries entries.txt --haps-dir haps_by_chr/ --maf MAF.txt
+
 Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt --n-pop 435188 --outdir figures/
 Rscript HACCORD.R --entries entries.txt --haps haps.txt --calc-maf --outdir figures/
 ```
@@ -54,7 +59,7 @@ Toy: `examples/toy_entries.txt`.
 
 ### Hap file format (toy example)
 
-All individuals in **one** file. One SNP per line:
+All individuals share the same panel layout. One SNP per line:
 
 ```
 indiv  snp_id  pos  allele0  allele1  hap0  hap1
@@ -62,6 +67,8 @@ indiv  snp_id  pos  allele0  allele1  hap0  hap1
 
 - `hap0` / `hap1` are allele codes `0` or `1` (`0` = `allele0`, `1` = `allele1`)
 - Genotype class: `0 0` CHom, `0 1` / `1 0` Het, `1 1` RHom
+- **One file:** `--haps haps.txt` (genome-wide)
+- **One file per chromosome:** `--haps-dir haps_by_chr/` — every `.hap`/`.txt`/`.tsv`/`.phased` file in that folder is read and stacked (same columns; SNPs must not overlap across files)
 
 Toy `examples/toy_haps.hap` (three individuals × three SNPs):
 
