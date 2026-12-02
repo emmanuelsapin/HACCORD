@@ -7,9 +7,7 @@
 !examples/toy_*.tsv
 !examples/toy_*.txt
 !examples/toy_*.hap
-!examples/toyA.hap
-!examples/toyB.hap
-!examples/toyC.hap
+!examples/toy_haps.hap
 .DS_Store
 GTNA
 GTNA.exe

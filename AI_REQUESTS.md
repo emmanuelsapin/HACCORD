@@ -5,8 +5,7 @@ Clone this repo, open it in an AI coding assistant, and ask in your own words to
 Defaults today:
 
 - Entries: `ID1 ID2 STATUS` with `HS` or `AV`
-- Hap files under `--hap-dir` as `ID.hap` (or `ID` / `ID.txt`)
-- Hap lines: `snp_id pos allele0 allele1 hap0 hap1`
+- One hap file (`--haps`) with all individuals: `indiv snp_id pos allele0 allele1 hap0 hap1`
 - MAF: `snp_id allele_count`, `p = count / (n_pop * 2)`
 - Fit: 1 × 50 starts; PDFs `ellipses.pdf`, `page2.pdf`, `page2_ylog.pdf`
 
@@ -15,7 +14,7 @@ Defaults today:
 ## Hap file layout
 
 ```
-my hap files look like this:
+my hap file looks like this (all people in one file):
 
 <paste 5–10 lines>
 
@@ -24,13 +23,13 @@ same plots afterward is fine
 ```
 
 ```
-my haps don't have the A G columns — just snp_id pos hap0 hap1
+my haps don't have the A G columns — just indiv snp_id pos hap0 hap1
 can you adapt the reader? allele 1 should still be what MAF counts
 ```
 
 ```
-i have one hap file per chromosome: {ID}_chr1.hap … {ID}_chr22.hap
-can HACCORD load all 22 for each ID under --hap-dir?
+i still have one hap file per person — can you accept a folder of ID.hap
+files as well as the single --haps panel?
 ```
 
 ## Entries / labels
@@ -79,7 +78,7 @@ can you add --n-cores N so pair features run in parallel on Windows?
 ```
 
 ```
-can you cache parsed hap files as RDS under --hap-dir/.cache so reruns are faster?
+can you cache parsed hap panels as RDS so reruns are faster?
 ```
 
 ## Outputs / fit knobs
@@ -108,5 +107,5 @@ and can you draft an entries.txt from this ID list?
 ```
 
 ```
-my hap files end in .phased but the columns are the same — accept that extension too
+my hap file uses .phased instead of .hap but the columns are the same — accept that
 ```

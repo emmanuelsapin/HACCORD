@@ -2,7 +2,7 @@
 
 **HACCORD** (**H**aplotype-based **A**cross-**C**hromosome **C**lassification **O**f **R**elated **D**yads)
 
-`HACCORD.R` loads phased genotype (hap) files, computes MAF (or reads a MAF file), builds haplotype-concordance features, fits a 2-component equal-covariance GMM on `(Smax, Smin)`, and writes these three PDFs:
+`HACCORD.R` loads a phased genotype (hap) panel, computes MAF (or reads a MAF file), builds haplotype-concordance features, fits a 2-component equal-covariance GMM on `(Smax, Smin)`, and writes these three PDFs:
 
 | File |
 |------|
@@ -12,7 +12,7 @@
 
 ## Speed note
 
-The pure-R feature path in `HACCORD.R` (loading haps, MAF, and the four hap×hap π̂ matrices) **can be considerably slower** than the C program `GTNA.cpp` in this repository. **Using `GTNA.cpp` requires expert knowledge** (packed genome encoding, build flags, and per-pair invocation). Most users should stay with `HACCORD.R`, which reads the `snp_id pos allele0 allele1 hap0 hap1` hap files directly.
+The pure-R feature path in `HACCORD.R` (loading haps, MAF, and the four hap×hap π̂ matrices) **can be considerably slower** than the C program `GTNA.cpp` in this repository. **Using `GTNA.cpp` requires expert knowledge** (packed genome encoding, build flags, and per-pair invocation). Most users should stay with `HACCORD.R`, which reads a single multi-individual hap file directly.
 
 ```bash
 # faster feature builder — expert use only (packed genome format; see GTNA.cpp)
@@ -32,9 +32,9 @@ install.packages("mvtnorm")
 ## Usage
 
 ```bash
-Rscript HACCORD.R --entries entries.txt --hap-dir haps/ --maf MAF.txt
-Rscript HACCORD.R --entries entries.txt --hap-dir haps/ --maf MAF.txt --n-pop 435188 --outdir figures/
-Rscript HACCORD.R --entries entries.txt --hap-dir haps/ --calc-maf --outdir figures/
+Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt
+Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt --n-pop 435188 --outdir figures/
+Rscript HACCORD.R --entries entries.txt --haps haps.txt --calc-maf --outdir figures/
 ```
 
 ### Entry file (`ID1 ID2 STATUS`)
@@ -44,52 +44,38 @@ Whitespace-separated; header optional:
 ```
 ID1 ID2 STATUS
 toyA toyB HS
-toyC toyD AV
+toyA toyC AV
 ```
 
-- `ID1` / `ID2` — individual IDs; hap files are looked up under `--hap-dir` as `ID.hap`, `ID`, or `ID.txt`
+- `ID1` / `ID2` — individual IDs that appear in the hap file
 - `STATUS` — `HS` (half-sib) or `AV` (avuncular)
 
-Toy: `examples/toy_entries.txt` with hap files in `examples/`.
+Toy: `examples/toy_entries.txt`.
 
 ### Hap file format (toy example)
 
-One SNP per line, whitespace-separated:
+All individuals in **one** file. One SNP per line:
 
 ```
-snp_id  pos  allele0  allele1  hap0  hap1
+indiv  snp_id  pos  allele0  allele1  hap0  hap1
 ```
 
 - `hap0` / `hap1` are allele codes `0` or `1` (`0` = `allele0`, `1` = `allele1`)
 - Genotype class: `0 0` CHom, `0 1` / `1 0` Het, `1 1` RHom
 
-Three individuals, three SNPs each (same sites; different hap0/hap1):
-
-`examples/toyA.hap`
+Toy `examples/toy_haps.hap` (three individuals × three SNPs):
 
 ```
-rs55907810 53484 A G 1 1
-rs35145335 60086 A G 0 0
-rs59889022 84356 A G 0 1
+toyA rs55907810 53484 A G 1 1
+toyA rs35145335 60086 A G 0 0
+toyA rs59889022 84356 A G 0 1
+toyB rs55907810 53484 A G 0 0
+toyB rs35145335 60086 A G 1 1
+toyB rs59889022 84356 A G 1 0
+toyC rs55907810 53484 A G 1 0
+toyC rs35145335 60086 A G 0 1
+toyC rs59889022 84356 A G 1 1
 ```
-
-`examples/toyB.hap`
-
-```
-rs55907810 53484 A G 0 0
-rs35145335 60086 A G 1 1
-rs59889022 84356 A G 1 0
-```
-
-`examples/toyC.hap`
-
-```
-rs55907810 53484 A G 1 0
-rs35145335 60086 A G 0 1
-rs59889022 84356 A G 1 1
-```
-
-Example pairs (`examples/toy_entries.txt`): `toyA toyB HS`, `toyA toyC AV`.
 
 ### MAF file format (toy example)
 
@@ -132,8 +118,8 @@ Clone the repo and ask an AI assistant to adapt `HACCORD.R` to your data. Exampl
 
 | Goal | How you might ask |
 |------|-------------------|
-| Hap format | “my hap files are `chr pos a0 a1` with no SNP ids — can you make HACCORD read that and merge on chr+pos?” |
-| Hap naming | “my haps are named `UKB_{ID}_chr{N}.hap` under the hap folder — can you resolve ID1/ID2 that way?” |
+| Hap format | “my hap file has columns like this — can you make HACCORD read that?” |
+| Hap naming | “my individual IDs in the hap file have a UKB_ prefix — match entries that way” |
 | Entries file | “my pairs file is `id1,id2,label` with halfsib/avuncular — can you map those to HS/AV?” |
 | MAF | “i have a PLINK `.frq` for MAF — can HACCORD read that and match by SNP?” |
 | One chromosome | “can you add `--chr 7` so we only use that chromosome?” |
@@ -150,4 +136,3 @@ More examples: [`AI_REQUESTS.md`](AI_REQUESTS.md).
 git clone https://github.com/emmanuelsapin/HACCORD.git
 cd HACCORD
 ```
-

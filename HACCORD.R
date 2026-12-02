@@ -10,18 +10,17 @@
 #   page2_ylog.pdf
 #
 # Primary usage:
-#   Rscript HACCORD.R --entries entries.txt --hap-dir DIR --maf MAF.txt [--outdir DIR]
-#   Rscript HACCORD.R --entries entries.txt --hap-dir DIR --calc-maf [--outdir DIR]
+#   Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt [--outdir DIR]
+#   Rscript HACCORD.R --entries entries.txt --haps haps.txt --calc-maf [--outdir DIR]
 #
 # entries.txt (whitespace-separated; header optional):
 #   ID1 ID2 STATUS
-# where ID1/ID2 name hap files under --hap-dir (ID.hap or ID),
-# and STATUS is HS or AV.
+# where ID1/ID2 match the individual column in --haps, and STATUS is HS or AV.
 #
-# Hap file format (one SNP per line, whitespace-separated):
-#   snp_id  pos  allele0  allele1  hap0  hap1
+# Hap file (--haps): all individuals in one file; one SNP per line:
+#   indiv  snp_id  pos  allele0  allele1  hap0  hap1
 # Example:
-#   rs55907810 53484 A G 1 1
+#   toyA rs55907810 53484 A G 1 1
 # hap0/hap1 are 0/1 allele codes (0 = allele0, 1 = allele1).
 # Genotype class: 0+0 CHom, 0+1/1+0 Het, 1+1 RHom.
 #
@@ -29,7 +28,7 @@
 #   snp_id  allele_count
 #   p = allele_count / (n_pop * 2); default n_pop = 435188.
 #   allele_count is the count of allele code 1 (allele1 column in the hap file).
-# --calc-maf instead estimates p from all unique hap files used by entries.
+# --calc-maf instead estimates p from all individuals in --haps.
 #
 # Features: four hap×hap π̂ matrices, ordered max / opposite / remaining_max /
 # remaining_min. Axes:
@@ -45,7 +44,7 @@
 # Depends: mvtnorm
 # =============================================================================
 
-HACCORD_VERSION <- "2026.12.01.4"
+HACCORD_VERSION <- "2026.12.01.5"
 HACCORD_REP_INDEX <- 1L
 HACCORD_N_REPEATS <- 1L
 HACCORD_N_STARTS <- 50L
@@ -74,22 +73,22 @@ has_flag <- function(flag) !is.na(match(flag, args))
 if (length(args) < 1L) {
   fail(
     "usage:\n",
-    "  Rscript HACCORD.R --entries entries.txt --hap-dir DIR --maf MAF.txt [--n-pop N] [--outdir DIR]\n",
-    "  Rscript HACCORD.R --entries entries.txt --hap-dir DIR --calc-maf [--outdir DIR]"
+    "  Rscript HACCORD.R --entries entries.txt --haps haps.txt --maf MAF.txt [--n-pop N] [--outdir DIR]\n",
+    "  Rscript HACCORD.R --entries entries.txt --haps haps.txt --calc-maf [--outdir DIR]"
   )
 }
 
 entries_path <- get_opt("--entries", get_opt("--pairs", if (!startsWith(args[[1L]], "-")) args[[1L]] else NULL))
 if (is.null(entries_path) || !nzchar(entries_path)) fail("need --entries entries.txt")
-hap_dir <- get_opt("--hap-dir", NULL)
+haps_path <- get_opt("--haps", NULL)
 out_dir <- get_opt("--outdir", ".")
 maf_path <- get_opt("--maf", NULL)
 n_pop <- as.integer(get_opt("--n-pop", as.character(HACCORD_DEFAULT_NPOP)))
 calc_maf <- has_flag("--calc-maf")
 
 if (!file.exists(entries_path)) fail("entries file not found: ", entries_path)
-if (is.null(hap_dir) || !nzchar(hap_dir)) fail("need --hap-dir DIR")
-if (!dir.exists(hap_dir)) fail("hap-dir not found: ", hap_dir)
+if (is.null(haps_path) || !nzchar(haps_path)) fail("need --haps haps.txt")
+if (!file.exists(haps_path)) fail("haps file not found: ", haps_path)
 if (!dir.exists(out_dir) && !dir.create(out_dir, recursive = TRUE)) {
   fail("cannot create outdir: ", out_dir)
 }
@@ -100,7 +99,7 @@ if (!is.finite(n_pop) || n_pop < 1L) fail("--n-pop must be a positive integer")
 
 cat("HACCORD ", HACCORD_VERSION, "\n", sep = "")
 cat("entries: ", normalizePath(entries_path, winslash = "/", mustWork = FALSE), "\n", sep = "")
-cat("hap-dir: ", normalizePath(hap_dir, winslash = "/", mustWork = FALSE), "\n", sep = "")
+cat("haps:    ", normalizePath(haps_path, winslash = "/", mustWork = FALSE), "\n", sep = "")
 cat("outdir:  ", normalizePath(out_dir, winslash = "/", mustWork = FALSE), "\n", sep = "")
 
 # entries: ID1 ID2 STATUS (header optional). STATUS is HS or AV.
@@ -130,23 +129,6 @@ if (any(bad_status)) {
     paste(which(bad_status), collapse = ",")
   )
 }
-resolve_hap_path <- function(id) {
-  id <- trimws(as.character(id))
-  if (!nzchar(id)) fail("empty ID in entries file")
-  cands <- c(
-    file.path(hap_dir, paste0(id, ".hap")),
-    file.path(hap_dir, id),
-    file.path(hap_dir, paste0(id, ".txt"))
-  )
-  hit <- cands[file.exists(cands)]
-  if (length(hit) < 1L) {
-    fail("hap file not found for ID=", id, " under ", hap_dir,
-         " (tried ", paste(basename(cands), collapse = ", "), ")")
-  }
-  normalizePath(hit[[1L]], winslash = "/", mustWork = TRUE)
-}
-df$hap1 <- vapply(df$ID1, resolve_hap_path, character(1))
-df$hap2 <- vapply(df$ID2, resolve_hap_path, character(1))
 
 feat_need <- c(
   "sum_pihat_max_1", "sum_pihat_max_3", "sum_pihat_max_5", "sum_pihat_max_7",
@@ -155,84 +137,102 @@ feat_need <- c(
 )
 
 # ---- hap I/O + MAF + features ------------------------------------------------
-# Genome cache: path → data.frame(id, pos, a0, a1, cat)
-hap_cache <- new.env(parent = emptyenv())
-
-read_hap_file <- function(path) {
+# One file for all individuals: indiv snp_id pos allele0 allele1 hap0 hap1
+read_haps_panel <- function(path) {
   path <- normalizePath(path, winslash = "/", mustWork = FALSE)
-  if (exists(path, envir = hap_cache, inherits = FALSE)) {
-    return(get(path, envir = hap_cache, inherits = FALSE))
-  }
-  if (!file.exists(path)) fail("hap file not found: ", path)
-  # Format: snp_id pos allele0 allele1 hap0 hap1
-  #   rs55907810 53484 A G 1 1
+  if (!file.exists(path)) fail("haps file not found: ", path)
   raw <- utils::read.table(
     path, header = FALSE,
-    col.names = c("id", "pos", "allele0", "allele1", "a0", "a1"),
-    colClasses = c("character", "numeric", "character", "character", "integer", "integer"),
+    col.names = c("indiv", "snp", "pos", "allele0", "allele1", "a0", "a1"),
+    colClasses = c("character", "character", "numeric", "character", "character",
+                   "integer", "integer"),
     comment.char = "", quote = "", stringsAsFactors = FALSE,
     fill = TRUE
   )
-  if (ncol(raw) < 6L) {
+  if (ncol(raw) < 7L) {
     fail(
-      "hap file must have 6 columns (snp_id pos allele0 allele1 hap0 hap1): ",
+      "haps file must have 7 columns (indiv snp_id pos allele0 allele1 hap0 hap1): ",
       path
     )
   }
-  raw$id <- trimws(as.character(raw$id))
+  # drop optional header
+  if (toupper(trimws(raw$indiv[1L])) %in% c("INDIV", "ID", "IND", "SAMPLE") ||
+      toupper(trimws(raw$snp[1L])) %in% c("SNP", "SNP_ID", "RSID", "MARKER")) {
+    raw <- raw[-1L, , drop = FALSE]
+  }
+  raw$indiv <- trimws(as.character(raw$indiv))
+  raw$snp <- trimws(as.character(raw$snp))
   raw$a0 <- as.integer(raw$a0)
   raw$a1 <- as.integer(raw$a1)
-  ok <- nzchar(raw$id) & is.finite(raw$pos) &
+  ok <- nzchar(raw$indiv) & nzchar(raw$snp) & is.finite(raw$pos) &
     is.finite(raw$a0) & is.finite(raw$a1) &
     raw$a0 %in% c(0L, 1L) & raw$a1 %in% c(0L, 1L)
   raw <- raw[ok, , drop = FALSE]
-  if (nrow(raw) < 1L) fail("no valid SNPs in hap file: ", path)
-  if (anyDuplicated(raw$id)) {
-    fail("duplicate snp_id in hap file: ", path)
+  if (nrow(raw) < 1L) fail("no valid rows in haps file: ", path)
+  if (anyDuplicated(paste(raw$indiv, raw$snp, sep = "\r"))) {
+    fail("duplicate indiv+snp_id in haps file: ", path)
   }
   raw$cat <- raw$a0 + raw$a1
-  assign(path, raw, envir = hap_cache)
+  cat(
+    "haps panel: individuals=", length(unique(raw$indiv)),
+    " SNPs=", length(unique(raw$snp)),
+    " rows=", nrow(raw), "\n", sep = ""
+  )
   raw
 }
 
-# MAF table: data.frame(id, p) with 0 < p < 1 (frequency of allele code 1)
+haps_panel <- read_haps_panel(haps_path)
+need_ids <- unique(c(df$ID1, df$ID2))
+miss_ids <- need_ids[!need_ids %in% unique(haps_panel$indiv)]
+if (length(miss_ids) > 0L) {
+  fail("IDs in entries missing from haps file: ", paste(miss_ids, collapse = ", "))
+}
+
+indiv_slice <- function(panel, indiv) {
+  g <- panel[panel$indiv == indiv, , drop = FALSE]
+  if (nrow(g) < 1L) fail("no SNPs for individual: ", indiv)
+  data.frame(
+    snp = g$snp,
+    a0 = g$a0, a1 = g$a1, cat = g$cat,
+    stringsAsFactors = FALSE
+  )
+}
+
+# MAF table: data.frame(snp, p) with 0 < p < 1 (frequency of allele code 1)
 load_maf_file <- function(path, n_pop) {
   if (!file.exists(path)) fail("MAF file not found: ", path)
   first <- scan(path, what = character(), nmax = 3L, quiet = TRUE, comment.char = "")
   if (length(first) < 2L) fail("MAF file is empty: ", path)
-  # Preferred: snp_id allele_count
-  # Also accept: snp_id pos allele_count
   peek2 <- suppressWarnings(as.numeric(first[[2L]]))
   if (length(first) >= 3L && is.finite(peek2) &&
       !grepl("^[ACGTNacgtn]$", first[[2L]])) {
-    # could be id pos count OR id count with junk — try 3-col if 3rd looks numeric
     peek3 <- suppressWarnings(as.numeric(first[[3L]]))
     if (is.finite(peek3)) {
       maf <- utils::read.table(
-        path, header = FALSE, col.names = c("id", "pos", "count"),
+        path, header = FALSE, col.names = c("snp", "pos", "count"),
         colClasses = c("character", "numeric", "numeric"),
         comment.char = "", quote = "", stringsAsFactors = FALSE
       )
-      maf <- maf[, c("id", "count")]
+      maf <- maf[, c("snp", "count")]
     } else {
       maf <- utils::read.table(
-        path, header = FALSE, col.names = c("id", "count"),
+        path, header = FALSE, col.names = c("snp", "count"),
         colClasses = c("character", "numeric"),
         comment.char = "", quote = "", stringsAsFactors = FALSE
       )
     }
   } else {
     maf <- utils::read.table(
-      path, header = FALSE, col.names = c("id", "count"),
+      path, header = FALSE, col.names = c("snp", "count"),
       colClasses = c("character", "numeric"),
       comment.char = "", quote = "", stringsAsFactors = FALSE
     )
   }
-  maf$id <- trimws(as.character(maf$id))
-  ok <- nzchar(maf$id) & is.finite(maf$count)
+  maf$snp <- trimws(as.character(maf$snp))
+  ok <- nzchar(maf$snp) & is.finite(maf$count)
   maf <- maf[ok, , drop = FALSE]
   if (nrow(maf) < 1L) fail("no valid rows in MAF file: ", path)
-  if (anyDuplicated(maf$id)) fail("duplicate snp_id in MAF file: ", path)
+  if (anyDuplicated(maf$snp)) fail("duplicate snp_id in MAF file: ", path)
   maf$p <- maf$count / (as.numeric(n_pop) * 2.0)
   bad <- !is.finite(maf$p) | maf$p <= 0 | maf$p >= 1
   if (any(bad)) {
@@ -240,37 +240,17 @@ load_maf_file <- function(path, n_pop) {
     maf <- maf[!bad, , drop = FALSE]
   }
   if (nrow(maf) < 1L) fail("no usable MAF rows after filtering")
-  maf[, c("id", "p")]
+  maf[, c("snp", "p")]
 }
 
-calc_maf_from_haps <- function(paths) {
-  paths <- unique(normalizePath(paths, winslash = "/", mustWork = FALSE))
-  if (length(paths) < 2L) fail("--calc-maf needs >=2 unique hap files")
-  cat("calculating MAF from ", length(paths), " hap files...\n", sep = "")
-  allele_sum <- NULL
-  n_chrom <- NULL
-  for (i in seq_along(paths)) {
-    g <- read_hap_file(paths[[i]])
-    key <- g$id
-    ac <- g$a0 + g$a1
-    if (is.null(allele_sum)) {
-      allele_sum <- stats::setNames(ac, key)
-      n_chrom <- stats::setNames(rep(2.0, length(key)), key)
-    } else {
-      add <- key %in% names(allele_sum)
-      allele_sum[key[add]] <- allele_sum[key[add]] + ac[add]
-      n_chrom[key[add]] <- n_chrom[key[add]] + 2.0
-      if (any(!add)) {
-        allele_sum <- c(allele_sum, stats::setNames(ac[!add], key[!add]))
-        n_chrom <- c(n_chrom, stats::setNames(rep(2.0, sum(!add)), key[!add]))
-      }
-    }
-    if (i %% 10L == 0L || i == length(paths)) {
-      cat("  MAF pass ", i, "/", length(paths), "\n", sep = "")
-    }
-  }
-  p <- as.numeric(allele_sum) / as.numeric(n_chrom)
-  maf <- data.frame(id = names(allele_sum), p = p, stringsAsFactors = FALSE)
+calc_maf_from_panel <- function(panel) {
+  if (length(unique(panel$indiv)) < 2L) fail("--calc-maf needs >=2 individuals in --haps")
+  cat("calculating MAF from haps panel...\n")
+  allele_sum <- tapply(panel$a0 + panel$a1, panel$snp, sum)
+  n_chrom <- tapply(rep(2.0, nrow(panel)), panel$snp, sum)
+  snps <- names(allele_sum)
+  p <- as.numeric(allele_sum[snps]) / as.numeric(n_chrom[snps])
+  maf <- data.frame(snp = snps, p = p, stringsAsFactors = FALSE)
   bad <- !is.finite(maf$p) | maf$p <= 0 | maf$p >= 1
   if (any(bad)) maf <- maf[!bad, , drop = FALSE]
   if (nrow(maf) < 1L) fail("MAF from haps produced no usable SNPs")
@@ -279,10 +259,9 @@ calc_maf_from_haps <- function(paths) {
 }
 
 # Four hap×hap π̂ matrices + max/opposite/remaining ordering.
-# Returns named numeric vector with the eight feature columns used below.
 pair_sum_pihat_features <- function(g1, g2, maf) {
-  # g1/g2 already carry a01,a11,cat1 and a02,a12,cat2; merge key = snp id
-  m <- merge(merge(g1, g2, by = "id"), maf, by = "id")
+  # g1/g2: snp, a0/a1/cat renamed below
+  m <- merge(merge(g1, g2, by = "snp"), maf, by = "snp")
   if (nrow(m) < 1L) fail("pair has no SNPs overlapping both haps and MAF")
   p <- m$p
   den <- p * (1.0 - p)
@@ -296,7 +275,7 @@ pair_sum_pihat_features <- function(g1, g2, maf) {
   c01 <- (m$a01 - p) * (m$a12 - p) / den
   c10 <- (m$a11 - p) * (m$a02 - p) / den
   c11 <- (m$a11 - p) * (m$a12 - p) / den
-  cell <- m$cat1 * 3L + m$cat2 + 1L  # 1..9 row-major
+  cell <- m$cat1 * 3L + m$cat2 + 1L
   if (any(cell < 1L | cell > 9L)) fail("invalid genotype cell index")
 
   total_nsnps <- nrow(m)
@@ -316,7 +295,6 @@ pair_sum_pihat_features <- function(g1, g2, maf) {
   )
   sums <- vapply(mats, sum, numeric(1))
   max_type <- which.max(sums) - 1L
-  # opposite: 00↔11, 01↔10
   opp_type <- c(3L, 2L, 1L, 0L)[max_type + 1L]
   rem <- setdiff(0:3, c(max_type, opp_type))
   if (length(rem) != 2L) fail("remaining hap-pair types malformed")
@@ -343,21 +321,19 @@ pair_sum_pihat_features <- function(g1, g2, maf) {
   )
 }
 
-build_features_from_haps <- function(df, maf) {
+build_features_from_panel <- function(df, panel, maf) {
   n <- nrow(df)
   out <- matrix(NA_real_, nrow = n, ncol = length(feat_need))
   colnames(out) <- feat_need
   for (i in seq_len(n)) {
-    g1 <- read_hap_file(df$hap1[[i]])
-    g2 <- read_hap_file(df$hap2[[i]])
+    s1 <- indiv_slice(panel, df$ID1[[i]])
+    s2 <- indiv_slice(panel, df$ID2[[i]])
     g1 <- data.frame(
-      id = g1$id,
-      a01 = g1$a0, a11 = g1$a1, cat1 = g1$cat,
+      snp = s1$snp, a01 = s1$a0, a11 = s1$a1, cat1 = s1$cat,
       stringsAsFactors = FALSE
     )
     g2 <- data.frame(
-      id = g2$id,
-      a02 = g2$a0, a12 = g2$a1, cat2 = g2$cat,
+      snp = s2$snp, a02 = s2$a0, a12 = s2$a1, cat2 = s2$cat,
       stringsAsFactors = FALSE
     )
     feat <- pair_sum_pihat_features(g1, g2, maf)
@@ -374,10 +350,9 @@ cat(
   "than GTNA.cpp (C feature builder in this repo).\n",
   sep = ""
 )
-hap_paths <- unique(c(as.character(df$hap1), as.character(df$hap2)))
 if (calc_maf) {
   if (!is.null(maf_path)) fail("use either --maf or --calc-maf, not both")
-  maf <- calc_maf_from_haps(hap_paths)
+  maf <- calc_maf_from_panel(haps_panel)
 } else {
   if (is.null(maf_path)) {
     fail("pass --maf MAF.txt or --calc-maf")
@@ -385,8 +360,8 @@ if (calc_maf) {
   cat("loading MAF from ", maf_path, " (n_pop=", n_pop, ")\n", sep = "")
   maf <- load_maf_file(maf_path, n_pop)
 }
-cat("computing features for ", nrow(df), " pairs from hap files...\n", sep = "")
-feat_df <- build_features_from_haps(df, maf)
+cat("computing features for ", nrow(df), " pairs from haps panel...\n", sep = "")
+feat_df <- build_features_from_panel(df, haps_panel, maf)
 for (nm in feat_need) df[[nm]] <- feat_df[[nm]]
 
 miss <- feat_need[!feat_need %in% names(df)]
