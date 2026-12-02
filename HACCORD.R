@@ -33,11 +33,11 @@
 #   allele_count is the count of allele code 1 (allele1 column in the hap file).
 # --calc-maf instead estimates p from all individuals in --haps.
 #
-# Features: four hap×hap π̂ matrices, ordered max / opposite / remaining_max /
-# remaining_min. Axes:
-#   D    = max_1 + max_9 + max_7 + max_3
-#   Smax = sum_pihat_max_5 / D
-#   Smin = min(max_5, rem_max_5, rem_min_5, opposite_5) / D
+# Features (paper notation): four haplotype–haplotype similarities π̂^hh_uv,
+# labeled so π̂^hh_AA is largest and π̂^hh_BA ≥ π̂^hh_AB. Then
+#   S_max = π̂^hh_AA|HetHet / π̂^hh|HomHom
+#   S_min = min(π̂^hh_AB, π̂^hh_BA, π̂^hh_BB | HetHet) / π̂^hh|HomHom
+#   x = (S_max, S_min)
 #
 # Fit: 2-component EEE EM, 1 repeat × 50 starts.
 #
@@ -47,7 +47,7 @@
 # Depends: mvtnorm
 # =============================================================================
 
-HACCORD_VERSION <- "2026.12.01.6"
+HACCORD_VERSION <- "2026.12.01.7"
 HACCORD_REP_INDEX <- 1L
 HACCORD_N_REPEATS <- 1L
 HACCORD_N_STARTS <- 50L

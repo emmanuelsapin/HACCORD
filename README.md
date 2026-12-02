@@ -2,7 +2,7 @@
 
 **HACCORD** (**H**aplotype-based **A**cross-**C**hromosome **C**lassification **O**f **R**elated **D**yads)
 
-`HACCORD.R` loads a phased genotype (hap) panel, computes MAF (or reads a MAF file), builds haplotype-concordance features, fits a 2-component equal-covariance GMM on `(Smax, Smin)`, and writes these three PDFs:
+`HACCORD.R` loads a phased genotype (hap) panel, computes MAF (or reads a MAF file), builds the haplotype-sharing features $(S_{\max}, S_{\min})$, fits a 2-component equal-covariance GMM, and writes these three PDFs:
 
 | File |
 |------|
@@ -105,19 +105,39 @@ rs59889022 80000
 
 ### Features
 
-Per SNP, four hap×hap contributions are binned into a 3×3 genotype grid, scaled by `1/(2N)`, then ordered as max / opposite (`00↔11`, `01↔10`) / remaining_max / remaining_min. Axes used by the mixture:
+For each pair, four haplotype–haplotype similarities $\hat{\pi}^{hh}_{uv}$ ($u,v \in \{A,B\}$) decompose diploid $\hat{\pi}$:
 
-```
-D    = max_1 + max_9 + max_7 + max_3
-Smax = sum_pihat_max_5 / D
-Smin = min(max_5, rem_max_5, rem_min_5, opposite_5) / D
-```
+$$
+\hat{\pi}^{hh}_{uv}
+=
+\frac{1}{m}
+\sum_{k=1}^{m}
+\frac{(h^{u}_{ki}-p_k)(h^{v}_{kj}-p_k)}{2\,p_k(1-p_k)}
+$$
+
+Labels are fixed so $\hat{\pi}^{hh}_{AA}$ is largest and $\hat{\pi}^{hh}_{BA}\ge\hat{\pi}^{hh}_{AB}$. Restricting the sum to Hom–Hom SNPs yields the phase-independent baseline $\hat{\pi}^{hh}|_{\mathrm{HomHom}}$. Restricting to Het–Het SNPs yields four values $\hat{\pi}^{hh}_{uv}|_{\mathrm{HetHet}}$. The mixture axes are:
+
+$$
+S_{\max}
+=
+\frac{\hat{\pi}^{hh}_{AA}|_{\mathrm{HetHet}}}{\hat{\pi}^{hh}|_{\mathrm{HomHom}}}
+,\qquad
+S_{\min}
+=
+\frac{\min\bigl(
+\hat{\pi}^{hh}_{AB}|_{\mathrm{HetHet}},\,
+\hat{\pi}^{hh}_{BA}|_{\mathrm{HetHet}},\,
+\hat{\pi}^{hh}_{BB}|_{\mathrm{HetHet}}
+\bigr)}{\hat{\pi}^{hh}|_{\mathrm{HomHom}}}
+$$
+
+with feature vector $x=(S_{\max},S_{\min})$.
 
 ### Fit
 
 - 1 repeat × 50 random starts (seed 1)
 - Shared covariance (EEE), ridge `1e-6`
-- HS component = larger mean `Smax` and more negative mean `Smin`
+- HS component = larger mean $S_{\max}$ and more negative mean $S_{\min}$
 
 ## Typical AI adaptation requests
 
