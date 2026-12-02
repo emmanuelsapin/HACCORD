@@ -63,21 +63,14 @@ snp_id  pos  allele0  allele1  hap0  hap1
 - `hap0` / `hap1` are allele codes `0` or `1` (`0` = `allele0`, `1` = `allele1`)
 - Genotype class: `0 0` CHom, `0 1` / `1 0` Het, `1 1` RHom
 
-Two individuals (same SNPs; different hap0/hap1):
+Two individuals, three SNPs (same sites; different hap0/hap1):
 
 `examples/toyA.hap`
 
 ```
 rs55907810 53484 A G 1 1
 rs35145335 60086 A G 0 0
-rs73044933 63507 A G 0 0
 rs59889022 84356 A G 0 1
-rs11771409 88730 A G 1 0
-rs10435479 92525 A G 0 0
-rs7786521 98406 A G 0 1
-rs35439278 100013 A G 1 0
-rs7787870 115454 A G 1 1
-rs10271853 118745 A G 1 1
 ```
 
 `examples/toyB.hap`
@@ -85,14 +78,7 @@ rs10271853 118745 A G 1 1
 ```
 rs55907810 53484 A G 0 0
 rs35145335 60086 A G 1 1
-rs73044933 63507 A G 0 1
 rs59889022 84356 A G 1 0
-rs11771409 88730 A G 0 0
-rs10435479 92525 A G 1 0
-rs7786521 98406 A G 1 1
-rs35439278 100013 A G 0 1
-rs7787870 115454 A G 0 0
-rs10271853 118745 A G 1 0
 ```
 
 Pair them in the entries file as `toyA toyB HS` (see `examples/toy_entries.txt`).
@@ -113,14 +99,7 @@ Toy `examples/toy_MAF.txt` (tiny demo counts; not a real panel):
 ```
 rs55907810 100000
 rs35145335 200000
-rs73044933 150000
 rs59889022 80000
-rs11771409 120000
-rs10435479 90000
-rs7786521 110000
-rs35439278 95000
-rs7787870 130000
-rs10271853 140000
 ```
 
 ### Features
