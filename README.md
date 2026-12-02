@@ -63,25 +63,13 @@ snp_id  pos  allele0  allele1  hap0  hap1
 - `hap0` / `hap1` are allele codes `0` or `1` (`0` = `allele0`, `1` = `allele1`)
 - Genotype class: `0 0` CHom, `0 1` / `1 0` Het, `1 1` RHom
 
-Two individuals, three SNPs (same sites; different hap0/hap1):
-
-`examples/toyA.hap`
+Toy file `examples/toyA.hap` (three SNPs):
 
 ```
 rs55907810 53484 A G 1 1
 rs35145335 60086 A G 0 0
 rs59889022 84356 A G 0 1
 ```
-
-`examples/toyB.hap`
-
-```
-rs55907810 53484 A G 0 0
-rs35145335 60086 A G 1 1
-rs59889022 84356 A G 1 0
-```
-
-Pair them in the entries file as `toyA toyB HS` (see `examples/toy_entries.txt`).
 
 ### MAF file format (toy example)
 
