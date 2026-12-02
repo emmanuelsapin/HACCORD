@@ -2,7 +2,7 @@
 
 **HACCORD** (**H**aplotype-based **A**cross-**C**hromosome **C**lassification **O**f **R**elated **D**yads)
 
-`HACCORD.R` loads a phased genotype (hap) panel, computes MAF (or reads a MAF file), builds the haplotype-sharing features $(S_{\max}, S_{\min})$, fits a 2-component equal-covariance GMM, and writes these three PDFs:
+`HACCORD.R` loads a phased genotype (hap) panel, computes MAF (or reads a MAF file), builds the haplotype-sharing features `(Smax, Smin)`, fits a 2-component equal-covariance GMM, and writes these three PDFs:
 
 | File |
 |------|
@@ -105,39 +105,27 @@ rs59889022 80000
 
 ### Features
 
-For each pair, four haplotype–haplotype similarities $\hat{\pi}^{hh}_{uv}$ ($u,v \in \{A,B\}$) decompose diploid $\hat{\pi}$:
+For each pair, four haplotype–haplotype similarities `π̂hh_uv` (`u,v ∈ {A,B}`) decompose diploid `π̂`:
 
-$$
-\hat{\pi}^{hh}_{uv}
-=
-\frac{1}{m}
-\sum_{k=1}^{m}
-\frac{(h^{u}_{ki}-p_k)(h^{v}_{kj}-p_k)}{2\,p_k(1-p_k)}
-$$
+```
+π̂hh_uv = (1/m) Σ_k  (h^u_ki − p_k)(h^v_kj − p_k) / [2 p_k (1 − p_k)]
+```
 
-Labels are fixed so $\hat{\pi}^{hh}_{AA}$ is largest and $\hat{\pi}^{hh}_{BA}\ge\hat{\pi}^{hh}_{AB}$. Restricting the sum to Hom–Hom SNPs yields the phase-independent baseline $\hat{\pi}^{hh}|_{\mathrm{HomHom}}$. Restricting to Het–Het SNPs yields four values $\hat{\pi}^{hh}_{uv}|_{\mathrm{HetHet}}$. The mixture axes are:
+Labels are fixed so `π̂hh_AA` is largest and `π̂hh_BA ≥ π̂hh_AB`. Restricting the sum to Hom–Hom SNPs yields the phase-independent baseline `π̂hh|HomHom`. Restricting to Het–Het SNPs yields four values `π̂hh_uv|HetHet`. The mixture axes are:
 
-$$
-S_{\max}
-=
-\frac{\hat{\pi}^{hh}_{AA}|_{\mathrm{HetHet}}}{\hat{\pi}^{hh}|_{\mathrm{HomHom}}}
-,\qquad
-S_{\min}
-=
-\frac{\min\bigl(
-\hat{\pi}^{hh}_{AB}|_{\mathrm{HetHet}},\,
-\hat{\pi}^{hh}_{BA}|_{\mathrm{HetHet}},\,
-\hat{\pi}^{hh}_{BB}|_{\mathrm{HetHet}}
-\bigr)}{\hat{\pi}^{hh}|_{\mathrm{HomHom}}}
-$$
+```
+Smax = π̂hh_AA|HetHet / π̂hh|HomHom
 
-with feature vector $x=(S_{\max},S_{\min})$.
+Smin = min(π̂hh_AB|HetHet, π̂hh_BA|HetHet, π̂hh_BB|HetHet) / π̂hh|HomHom
+```
+
+with feature vector `x = (Smax, Smin)`.
 
 ### Fit
 
 - 1 repeat × 50 random starts (seed 1)
 - Shared covariance (EEE), ridge `1e-6`
-- HS component = larger mean $S_{\max}$ and more negative mean $S_{\min}$
+- HS component = larger mean `Smax` and more negative mean `Smin`
 
 ## Typical AI adaptation requests
 
